@@ -148,6 +148,235 @@ VIBECODER_PATTERNS: dict[str, dict[str, str]] = {
             "+}}"
         ),
     },
+    "a11y.missing-html-lang": {
+        "risk": (
+            "Screen readers rely on <html lang='...'> to choose the right pronunciation rules; "
+            "omitting it fails WCAG 3.1.1 (Level A)."
+        ),
+        "solution": "Add lang='en' (or your primary page language) to the root <html> tag.",
+        "diff": (
+            "--- a/index.html\n"
+            "+++ b/index.html\n"
+            "@@ -1,1 +1,1 @@\n"
+            "-<html>\n"
+            "+<html lang=\"en\">"
+        ),
+    },
+    "a11y.missing-page-title": {
+        "risk": (
+            "Without a descriptive <title>, assistive technology users, browser tabs, and search "
+            "results cannot identify what page they are on (WCAG 2.4.2)."
+        ),
+        "solution": "Add a clear, unique <title> element inside <head>.",
+        "diff": (
+            "--- a/index.html\n"
+            "+++ b/index.html\n"
+            "@@ -1,0 +1,1 @@\n"
+            "+<title>Your App Name — Page Title</title>"
+        ),
+    },
+    "a11y.img-missing-alt": {
+        "risk": (
+            "Images without alt attributes leave blind or low-vision users hearing raw filenames "
+            "or nothing at all (WCAG 1.1.1)."
+        ),
+        "solution": "Add concise descriptive alt text on informative images, or alt='' on decorative icons.",
+        "diff": (
+            "--- a/{file}\n"
+            "+++ b/{file}\n"
+            "@@ -1,1 +1,1 @@\n"
+            "-<img src=\"/hero.png\" />\n"
+            "+<img src=\"/hero.png\" alt=\"Product dashboard preview\" />"
+        ),
+    },
+    "a11y.form-input-missing-label": {
+        "risk": (
+            "Placeholders disappear when typing and are ignored by many screen readers; unlabeled "
+            "inputs make forms unusable for keyboard and assistive-tech users (WCAG 3.3.2)."
+        ),
+        "solution": "Pair every input/select/textarea with a visible <label for='...'> or explicit aria-label.",
+        "diff": (
+            "--- a/{file}\n"
+            "+++ b/{file}\n"
+            "@@ -1,1 +1,2 @@\n"
+            "-<input id=\"email\" type=\"email\" placeholder=\"Email\" />\n"
+            "+<label for=\"email\">Email address</label>\n"
+            "+<input id=\"email\" type=\"email\" placeholder=\"you@example.com\" />"
+        ),
+    },
+    "usability.missing-viewport-meta": {
+        "risk": (
+            "Without <meta name='viewport'>, mobile browsers render the desktop layout zoomed out, "
+            "making buttons and forms tiny and frustrating to tap."
+        ),
+        "solution": "Add the standard responsive viewport meta tag inside <head>.",
+        "diff": (
+            "--- a/index.html\n"
+            "+++ b/index.html\n"
+            "@@ -1,0 +1,1 @@\n"
+            "+<meta name=\"viewport\" content=\"width=device-width, initial-scale=1.0\" />"
+        ),
+    },
+    "usability.soft-404-catchall": {
+        "risk": (
+            "Returning HTTP 200 for unknown URLs hides broken links from uptime monitors, confuses "
+            "users, and causes false-positive route findings."
+        ),
+        "solution": "Return HTTP status 404 with a friendly 'Page Not Found' screen for unknown routes.",
+        "diff": (
+            "--- a/server\n"
+            "+++ b/server\n"
+            "@@ -1,1 +1,1 @@\n"
+            "-app.get('*', (req, res) => res.sendFile('index.html'));\n"
+            "+app.use((req, res) => res.status(404).render('404'));"
+        ),
+    },
+    "reliability.py.swallowed-exception": {
+        "risk": (
+            "Vibe-coded try/except: pass blocks hide real database or API crashes, leaving users "
+            "staring at silent failures or stale screens."
+        ),
+        "solution": "Catch specific exceptions, log the failure with context, and return an explicit error response.",
+        "diff": (
+            "--- a/{file}\n"
+            "+++ b/{file}\n"
+            "@@ -1,2 +1,4 @@\n"
+            "-except:\n"
+            "-    pass\n"
+            "+except Exception as exc:\n"
+            "+    logger.exception(\"Operation failed: %s\", exc)\n"
+            "+    raise HTTPException(status_code=500, detail=\"Request failed\")"
+        ),
+    },
+    "reliability.js.empty-catch": {
+        "risk": (
+            "Empty catch (err) {} blocks swallow network and validation failures silently so users "
+            "never know why an action failed."
+        ),
+        "solution": "Log the error and render an inline error state or toast notification for the user.",
+        "diff": (
+            "--- a/{file}\n"
+            "+++ b/{file}\n"
+            "@@ -1,1 +1,4 @@\n"
+            "-catch (err) {}\n"
+            "+catch (err) {\n"
+            "+  console.error(err);\n"
+            "+  setError(\"Something went wrong. Please try again.\");\n"
+            "+}"
+        ),
+    },
+    "passive.missing-header.content-security-policy": {
+        "risk": (
+            "Without Content-Security-Policy, any reflected/stored XSS or rogue third-party script "
+            "can execute freely and exfiltrate user tokens."
+        ),
+        "solution": "Set a baseline Content-Security-Policy response header restricting script-src and object-src.",
+        "diff": (
+            "--- a/middleware/headers\n"
+            "+++ b/middleware/headers\n"
+            "@@ -1,0 +1,1 @@\n"
+            "+Content-Security-Policy: default-src 'self'; script-src 'self'; object-src 'none'; frame-ancestors 'none';"
+        ),
+    },
+    "passive.missing-header.strict-transport-security": {
+        "risk": (
+            "Missing Strict-Transport-Security (HSTS) leaves first-visit HTTP connections vulnerable "
+            "to SSL-stripping downgrade attacks on public Wi-Fi."
+        ),
+        "solution": "Return Strict-Transport-Security on all HTTPS responses.",
+        "diff": (
+            "--- a/middleware/headers\n"
+            "+++ b/middleware/headers\n"
+            "@@ -1,0 +1,1 @@\n"
+            "+Strict-Transport-Security: max-age=31536000; includeSubDomains"
+        ),
+    },
+    "passive.missing-header.x-frame-options": {
+        "risk": (
+            "Without X-Frame-Options (or CSP frame-ancestors), attackers can embed your app inside "
+            "an invisible iframe to trick users into clicking actions (Clickjacking)."
+        ),
+        "solution": "Add X-Frame-Options: DENY (or SAMEORIGIN if framing is intentional).",
+        "diff": (
+            "--- a/middleware/headers\n"
+            "+++ b/middleware/headers\n"
+            "@@ -1,0 +1,1 @@\n"
+            "+X-Frame-Options: DENY"
+        ),
+    },
+    "passive.missing-header.x-content-type-options": {
+        "risk": "Browsers may MIME-sniff uploaded or plain-text responses as executable HTML/JS.",
+        "solution": "Send X-Content-Type-Options: nosniff on every response.",
+        "diff": (
+            "--- a/middleware/headers\n"
+            "+++ b/middleware/headers\n"
+            "@@ -1,0 +1,1 @@\n"
+            "+X-Content-Type-Options: nosniff"
+        ),
+    },
+    "passive.missing-header.referrer-policy": {
+        "risk": "Full URLs (including query tokens or IDs) leak to third-party sites in the Referer header.",
+        "solution": "Set Referrer-Policy: strict-origin-when-cross-origin.",
+        "diff": (
+            "--- a/middleware/headers\n"
+            "+++ b/middleware/headers\n"
+            "@@ -1,0 +1,1 @@\n"
+            "+Referrer-Policy: strict-origin-when-cross-origin"
+        ),
+    },
+    "passive.missing-header.permissions-policy": {
+        "risk": "Embedded scripts/frames retain unrestricted access to sensitive browser APIs.",
+        "solution": "Add a restrictive Permissions-Policy header disabling unused browser sensors.",
+        "diff": (
+            "--- a/middleware/headers\n"
+            "+++ b/middleware/headers\n"
+            "@@ -1,0 +1,1 @@\n"
+            "+Permissions-Policy: camera=(), microphone=(), geolocation=()"
+        ),
+    },
+    "reliability.probe-timeouts": {
+        "risk": (
+            "Requests to unknown or static paths timed out instead of failing fast, which degrades "
+            "reliability and leaves users waiting on spinning tabs."
+        ),
+        "solution": "Configure server request timeouts and fast 404/fallback handlers so routes never hang.",
+        "diff": (
+            "--- a/server_config\n"
+            "+++ b/server_config\n"
+            "@@ -1,0 +1,2 @@\n"
+            "+# Ensure non-existent routes fail fast with 404\n"
+            "+app.set('requestTimeout', 5000);"
+        ),
+    },
+    "perf.slow-response": {
+        "risk": (
+            "High latency (> 1.5s) makes the app feel sluggish, increases bounce rates, and triggers "
+            "cold-start timeouts."
+        ),
+        "solution": "Enable CDN/cache headers for static assets, compress responses, and keep health/wake routes fast.",
+        "diff": (
+            "--- a/headers\n"
+            "+++ b/headers\n"
+            "@@ -1,0 +1,1 @@\n"
+            "+Cache-Control: public, max-age=300, stale-while-revalidate=60"
+        ),
+    },
+    "a11y.missing-landmarks-or-h1": {
+        "risk": (
+            "Screen-reader and keyboard users rely on <main> and a primary <h1> to jump straight to "
+            "page content without tabbing through every header link."
+        ),
+        "solution": "Wrap primary content inside <main> and include one clear <h1> heading.",
+        "diff": (
+            "--- a/index.html\n"
+            "+++ b/index.html\n"
+            "@@ -1,1 +1,4 @@\n"
+            "-<div class=\"content\">Welcome</div>\n"
+            "+<main>\n"
+            "+  <h1>Welcome</h1>\n"
+            "+</main>"
+        ),
+    },
 }
 
 

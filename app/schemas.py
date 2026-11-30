@@ -119,7 +119,7 @@ class FindingResponse(BaseModel):
 
 
 class ScanReportResponse(BaseModel):
-    """Serialized Phase 4-6 score breakdown and OWASP Top 10 summary."""
+    """Serialized Phase 4-6 score breakdown, pillar scores, and OWASP Top 10 summary."""
 
     id: str
     score: int
@@ -127,6 +127,8 @@ class ScanReportResponse(BaseModel):
     risk_level: str
     deductions_json: dict[str, Any]
     owasp_breakdown_json: list[dict[str, Any]]
+    pillar_scores_json: dict[str, Any] = {}
+    readiness_json: dict[str, Any] = {}
     ai_executive_summary: str | None
     created_at: datetime
 

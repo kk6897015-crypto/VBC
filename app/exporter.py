@@ -22,9 +22,29 @@ def render_markdown_report(scan: Scan) -> str:
                 "## Executive Summary",
                 scan.report.ai_executive_summary or scan.summary or "",
                 "",
-                "## Score Deductions",
+                "## A-to-Z Pillar Scores",
             ]
         )
+        for pillar, p_score in (scan.report.pillar_scores_json or {}).items():
+            lines.append(f"- **{pillar.title()}:** {p_score}/100")
+
+        if scan.report.readiness_json:
+            lines.extend(["", "## Distribution & Store Readiness"])
+            for target_key in ("web", "play_store", "app_store"):
+                target_data = scan.report.readiness_json.get(target_key)
+                if not target_data:
+                    continue
+                lines.append(
+                    f"### {target_data['label']} — `{target_data['status']}` ({target_data['score']}/100)"
+                )
+                lines.append(target_data["verdict"])
+                for chk in target_data.get("checks", []):
+                    mark = "PASS" if chk["passed"] else chk["severity"].upper()
+                    lines.append(f"- **[{mark}] {chk['name']}:** {chk['detail']}")
+                    if chk.get("fix"):
+                        lines.append(f"  - Fix: {chk['fix']}")
+
+        lines.extend(["", "## Score Deductions"])
         for key, val in scan.report.deductions_json.items():
             lines.append(f"- `{key}`: -{val}" if key != "total_deducted" else f"- **Total deducted:** -{val}")
 

@@ -1,7 +1,7 @@
 """Database engine, session management, and schema initialization."""
 
 from collections.abc import Generator
-from sqlalchemy import Engine, create_engine, event
+from sqlalchemy import Engine, create_engine, event, text
 from sqlalchemy.orm import DeclarativeBase, Session, sessionmaker
 
 from app.config import Settings, get_settings
@@ -40,10 +40,30 @@ SessionLocal = sessionmaker(bind=engine, autoflush=False, autocommit=False, expi
 
 
 def init_db(target_engine: Engine | None = None) -> None:
-    """Create database tables if they do not exist yet."""
+    """Create database tables and apply safe additive column migrations."""
     import app.models  # noqa: F401 - ensures models are registered on Base.metadata
 
-    Base.metadata.create_all(bind=target_engine or engine)
+    active_engine = target_engine or engine
+    Base.metadata.create_all(bind=active_engine)
+
+    if active_engine.dialect.name == "sqlite":
+        with active_engine.begin() as conn:
+            cols = {
+                row[1]
+                for row in conn.execute(text("PRAGMA table_info(scan_reports)")).fetchall()
+            }
+            if cols and "pillar_scores_json" not in cols:
+                conn.execute(
+                    text(
+                        "ALTER TABLE scan_reports ADD COLUMN pillar_scores_json JSON NOT NULL DEFAULT '{}'"
+                    )
+                )
+            if cols and "readiness_json" not in cols:
+                conn.execute(
+                    text(
+                        "ALTER TABLE scan_reports ADD COLUMN readiness_json JSON NOT NULL DEFAULT '{}'"
+                    )
+                )
 
 
 def get_db() -> Generator[Session, None, None]:

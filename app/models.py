@@ -172,6 +172,8 @@ class ScanReport(Base):
     risk_level: Mapped[str] = mapped_column(String(32), nullable=False)
     deductions_json: Mapped[dict] = mapped_column(JSON, nullable=False, default=dict)
     owasp_breakdown_json: Mapped[list] = mapped_column(JSON, nullable=False, default=list)
+    pillar_scores_json: Mapped[dict] = mapped_column(JSON, nullable=False, default=dict)
+    readiness_json: Mapped[dict] = mapped_column(JSON, nullable=False, default=dict)
     ai_executive_summary: Mapped[str | None] = mapped_column(Text, nullable=True)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow, nullable=False)
 

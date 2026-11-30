@@ -1,16 +1,18 @@
-"""Passive, read-only live URL ingestion (headers, cookies, CORS, TLS, common paths)."""
+"""Passive, read-only A-to-Z live URL ingestion (security, a11y, UX, reliability, perf)."""
 
 from datetime import datetime, timezone
 from http.cookies import SimpleCookie
 import ipaddress
 import socket
 import ssl
+import time
 from typing import Any, Callable
 from urllib.parse import urlparse
 
 import httpx
 
 from app.config import Settings
+from app.ingestion.html_audit import audit_html_document, scan_client_text_for_leaks
 
 SECURITY_HEADERS = [
     ("content-security-policy", "Content-Security-Policy"),
@@ -31,11 +33,15 @@ PASSIVE_COMMON_PATHS = [
     "/openapi.json",
 ]
 
+SOFT_404_PROBE_PATH = "/__vibeaudit_nonexistent_404_check__"
+
 ERROR_LEAK_SIGNATURES = [
     ("python_traceback", "Traceback (most recent call last):"),
     ("sql_error", "SQLSTATE["),
     ("php_fatal", "Fatal error:"),
     ("node_unhandled", "UnhandledPromiseRejection"),
+    ("django_debug", "You're seeing this error because you have <code>DEBUG = True</code>"),
+    ("express_stack", "at Layer.handle [as handle_request]"),
 ]
 
 
@@ -141,12 +147,38 @@ def _audit_cookies(raw_set_cookies: list[str]) -> list[dict[str, Any]]:
     return results
 
 
+def _probe_error_handling(client: httpx.Client, origin: str) -> dict[str, Any]:
+    """Passively check how the app handles a benign nonexistent route (404 vs 500 vs soft-404)."""
+    probe_url = f"{origin}{SOFT_404_PROBE_PATH}"
+    try:
+        resp = client.get(probe_url, follow_redirects=False)
+        ct = resp.headers.get("content-type", "").lower()
+        body_sample = resp.text[:16384]
+        leaks = [label for label, sig in ERROR_LEAK_SIGNATURES if sig in body_sample]
+        is_soft_404 = resp.status_code == 200 and "text/html" in ct
+        return {
+            "status_code": resp.status_code,
+            "is_soft_404": is_soft_404,
+            "error_leaks": leaks,
+            "body_length": len(resp.content),
+        }
+    except httpx.HTTPError as exc:
+        return {
+            "status_code": None,
+            "is_soft_404": False,
+            "error_leaks": [],
+            "error": exc.__class__.__name__,
+        }
+
+
 def _probe_common_paths(
     client: httpx.Client,
     origin: str,
-) -> list[dict[str, Any]]:
+    soft_404_spa: bool,
+) -> tuple[list[dict[str, Any]], int]:
     """Run strictly read-only GET probes on common passive-discovery paths."""
     probes: list[dict[str, Any]] = []
+    probe_errors = 0
     for path in PASSIVE_COMMON_PATHS:
         probe_url = f"{origin}{path}"
         try:
@@ -167,12 +199,18 @@ def _probe_common_paths(
             elif path == "/.DS_Store" and resp.status_code == 200 and not is_html:
                 potentially_exposed = True
                 note = ".DS_Store metadata file appears publicly accessible."
-            elif path in {"/swagger.json", "/openapi.json"} and resp.status_code == 200 and "json" in content_type.lower():
+            elif (
+                path in {"/swagger.json", "/openapi.json"}
+                and resp.status_code == 200
+                and "json" in content_type.lower()
+            ):
                 potentially_exposed = True
                 note = "OpenAPI/Swagger schema is publicly exposed."
-            elif path == "/admin" and resp.status_code == 200:
+            elif path == "/admin" and resp.status_code == 200 and not soft_404_spa:
                 potentially_exposed = True
                 note = "Admin route returned HTTP 200."
+            elif resp.status_code == 200 and is_html and soft_404_spa:
+                note = "HTTP 200 (SPA catch-all soft-404)"
 
             probes.append(
                 {
@@ -184,6 +222,7 @@ def _probe_common_paths(
                 }
             )
         except httpx.HTTPError as exc:
+            probe_errors += 1
             probes.append(
                 {
                     "path": path,
@@ -193,7 +232,82 @@ def _probe_common_paths(
                     "note": f"Request error: {exc.__class__.__name__}",
                 }
             )
-    return probes
+    return probes, probe_errors
+
+
+def _check_same_origin_resources(
+    client: httpx.Client,
+    html_audit: dict[str, Any],
+) -> tuple[list[dict[str, Any]], list[dict[str, Any]]]:
+    """Passively check same-origin assets/links for 4xx/5xx breakage and JS secret leaks."""
+    broken_resources: list[dict[str, Any]] = []
+    js_leaks: list[dict[str, Any]] = []
+
+    targets: list[tuple[str, str]] = []
+    for url in html_audit.get("same_origin_scripts", [])[:3]:
+        targets.append(("script", url))
+    for url in html_audit.get("same_origin_stylesheets", [])[:3]:
+        targets.append(("stylesheet", url))
+    for url in html_audit.get("same_origin_links", [])[:4]:
+        targets.append(("link", url))
+
+    for kind, url in targets:
+        try:
+            resp = client.get(url, follow_redirects=True)
+            if resp.status_code >= 400:
+                broken_resources.append(
+                    {"kind": kind, "url": url, "status_code": resp.status_code}
+                )
+            elif kind == "script" and resp.status_code == 200:
+                js_leaks.extend(scan_client_text_for_leaks(resp.text[:200000], url))
+        except httpx.HTTPError as exc:
+            broken_resources.append(
+                {"kind": kind, "url": url, "status_code": None, "error": exc.__class__.__name__}
+            )
+
+    return broken_resources, js_leaks
+
+
+def _fetch_pwa_and_store_signals(
+    client: httpx.Client,
+    origin: str,
+    html_audit: dict[str, Any],
+) -> dict[str, Any]:
+    """Passively inspect Web App Manifest and Play Store TWA assetlinks.json."""
+    manifest_info: dict[str, Any] = {"present": False}
+    manifest_url = html_audit.get("manifest_url") or f"{origin}/manifest.json"
+    if urlparse(manifest_url).netloc.lower() == urlparse(origin).netloc.lower():
+        try:
+            m_resp = client.get(manifest_url, follow_redirects=True)
+            if m_resp.status_code == 200 and "json" in m_resp.headers.get("content-type", "").lower():
+                m_data = m_resp.json()
+                if isinstance(m_data, dict):
+                    icons = m_data.get("icons") if isinstance(m_data.get("icons"), list) else []
+                    sizes = {str(i.get("sizes", "")) for i in icons if isinstance(i, dict)}
+                    manifest_info = {
+                        "present": True,
+                        "url": manifest_url,
+                        "has_name": bool(m_data.get("name") or m_data.get("short_name")),
+                        "has_start_url": bool(m_data.get("start_url")),
+                        "display": m_data.get("display"),
+                        "icon_sizes": sorted(s for s in sizes if s),
+                    }
+        except (httpx.HTTPError, ValueError):
+            pass
+
+    assetlinks_present = False
+    try:
+        a_resp = client.get(f"{origin}/.well-known/assetlinks.json", follow_redirects=False)
+        if a_resp.status_code == 200 and "json" in a_resp.headers.get("content-type", "").lower():
+            parsed_al = a_resp.json()
+            assetlinks_present = isinstance(parsed_al, list) and len(parsed_al) > 0
+    except (httpx.HTTPError, ValueError):
+        pass
+
+    return {
+        "web_manifest": manifest_info,
+        "assetlinks_present": assetlinks_present,
+    }
 
 
 def ingest_live_url(
@@ -203,7 +317,7 @@ def ingest_live_url(
     http_client: httpx.Client | None = None,
     tls_inspector: Callable[[str, float], dict[str, Any]] | None = None,
 ) -> dict[str, Any]:
-    """Perform passive, non-destructive HTTP + TLS checks on a deployed URL."""
+    """Perform passive, non-destructive A-to-Z HTTP + HTML/a11y/UX/TLS checks on a live URL."""
     validate_public_target_host(target_url, allow_private=settings.allow_private_targets)
 
     def _validate_request_host(request: httpx.Request) -> None:
@@ -221,7 +335,10 @@ def ingest_live_url(
     )
 
     try:
+        started = time.perf_counter()
         root_resp = client.get(target_url)
+        response_time_ms = round((time.perf_counter() - started) * 1000.0, 1)
+
         final_url = str(root_resp.url)
         validate_public_target_host(final_url, allow_private=settings.allow_private_targets)
         final_parsed = urlparse(final_url)
@@ -249,7 +366,17 @@ def ingest_live_url(
             label for label, sig in ERROR_LEAK_SIGNATURES if sig in body_sample
         ]
 
-        path_probes = _probe_common_paths(client, origin)
+        content_type = headers_lower.get("content-type", "")
+        is_html = "text/html" in content_type.lower() or "<html" in body_sample.lower()
+        html_audit = audit_html_document(root_resp.text[:262144], final_url) if is_html else {}
+
+        error_probe = _probe_error_handling(client, origin)
+        soft_404_spa = bool(error_probe.get("is_soft_404"))
+        path_probes, probe_errors = _probe_common_paths(client, origin, soft_404_spa=soft_404_spa)
+        broken_resources, js_leaks = (
+            _check_same_origin_resources(client, html_audit) if is_html else ([], [])
+        )
+        store_signals = _fetch_pwa_and_store_signals(client, origin, html_audit) if is_html else {}
     finally:
         if owns_client:
             client.close()
@@ -257,18 +384,32 @@ def ingest_live_url(
     tls_fn = tls_inspector or inspect_tls_certificate
     tls_info = tls_fn(final_url, settings.http_timeout_seconds)
 
+    if html_audit and js_leaks:
+        existing_leaks = html_audit.get("client_leaks") or []
+        html_audit["client_leaks"] = existing_leaks + js_leaks
+
     return {
         "mode": "passive_read_only",
         "requested_url": target_url,
         "final_url": final_url,
         "status_code": root_resp.status_code,
         "redirect_count": len(root_resp.history),
+        "response_time_ms": response_time_ms,
+        "content_length": len(root_resp.content),
+        "content_encoding": headers_lower.get("content-encoding"),
+        "cache_control": headers_lower.get("cache-control"),
+        "content_type": content_type.split(";")[0].strip() or None,
         "server_header": headers_lower.get("server"),
         "powered_by_header": headers_lower.get("x-powered-by"),
         "security_headers": security_headers,
         "cookies": cookies,
         "cors": cors,
         "error_leaks": error_leaks,
+        "error_probe": error_probe,
+        "probe_errors": probe_errors,
         "tls": tls_info,
         "path_probes": path_probes,
+        "html_audit": html_audit,
+        "broken_resources": broken_resources,
+        "store_signals": store_signals,
     }

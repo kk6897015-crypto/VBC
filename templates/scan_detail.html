@@ -158,6 +158,98 @@
         {% endif %}
       </div>
     </div>
+
+    {% if scan.report.pillar_scores_json %}
+      <div class="mt-4 rounded-xl border border-slate-800 bg-slate-950/70 p-4">
+        <h2 class="text-xs font-semibold uppercase tracking-wider text-slate-400">
+          A-to-Z Pillar Breakdown
+        </h2>
+        <div class="mt-3 grid gap-3 sm:grid-cols-5">
+          {% for pillar in ["security", "accessibility", "usability", "reliability", "performance"] %}
+            {% set pscore = scan.report.pillar_scores_json.get(pillar, 100) %}
+            <div class="rounded-lg border border-slate-800 bg-slate-900/60 p-3">
+              <div class="flex items-center justify-between text-xs">
+                <span class="capitalize text-slate-300">{{ pillar }}</span>
+                <span class="font-bold
+                  {% if pscore >= 80 %}text-emerald-300
+                  {% elif pscore >= 55 %}text-amber-300
+                  {% else %}text-rose-300{% endif %}">
+                  {{ pscore }}
+                </span>
+              </div>
+              <div class="mt-2 h-1.5 w-full overflow-hidden rounded-full bg-slate-800">
+                <div class="h-full rounded-full
+                  {% if pscore >= 80 %}bg-emerald-400
+                  {% elif pscore >= 55 %}bg-amber-400
+                  {% else %}bg-rose-400{% endif %}"
+                  style="width: {{ pscore }}%"></div>
+              </div>
+            </div>
+          {% endfor %}
+        </div>
+      </div>
+    {% endif %}
+
+    {% if scan.report.readiness_json %}
+      <div class="mt-4 rounded-xl border border-slate-800 bg-slate-950/70 p-5">
+        <div class="flex flex-wrap items-center justify-between gap-2">
+          <h2 class="text-xs font-semibold uppercase tracking-wider text-slate-400">
+            Distribution &amp; Store Upload Readiness
+          </h2>
+          <span class="text-xs text-slate-400">Web &middot; Google Play Store &middot; Apple App Store</span>
+        </div>
+
+        <div class="mt-3 grid gap-4 md:grid-cols-3">
+          {% for target_key in ["web", "play_store", "app_store"] %}
+            {% set t = scan.report.readiness_json.get(target_key) %}
+            {% if t %}
+              <div class="flex flex-col rounded-xl border border-slate-800 bg-slate-900/60 p-4">
+                <div class="flex items-center justify-between gap-2">
+                  <h3 class="text-sm font-semibold text-white">{{ t.label }}</h3>
+                  <span class="rounded-full px-2 py-0.5 text-[11px] font-semibold uppercase
+                    {% if t.status == 'ready' %}bg-emerald-500/15 text-emerald-300 ring-1 ring-emerald-500/30
+                    {% elif t.status == 'needs_fixes' %}bg-amber-500/15 text-amber-300 ring-1 ring-amber-500/30
+                    {% else %}bg-slate-700/60 text-slate-300 ring-1 ring-slate-600{% endif %}">
+                    {{ t.status.replace("_", " ") }}
+                  </span>
+                </div>
+                <p class="mt-2 text-xs text-slate-300">{{ t.verdict }}</p>
+                <p class="mt-1 text-[11px] text-slate-400">
+                  Readiness: <strong class="text-slate-200">{{ t.score }}/100</strong>
+                  &middot; Blockers: <strong class="text-rose-300">{{ t.blockers }}</strong>
+                  &middot; Warnings: <strong class="text-amber-300">{{ t.warnings }}</strong>
+                </p>
+
+                <details class="mt-3 border-t border-slate-800 pt-2.5 text-xs" open>
+                  <summary class="cursor-pointer font-medium text-emerald-300">
+                    Requirements Checklist ({{ t.checks | length }})
+                  </summary>
+                  <ul class="mt-2 space-y-2">
+                    {% for chk in t.checks %}
+                      <li class="rounded-lg border border-slate-800/80 bg-slate-950/60 p-2">
+                        <div class="flex items-start justify-between gap-2">
+                          <span class="font-medium text-slate-200">{{ chk.name }}</span>
+                          <span class="shrink-0 rounded px-1.5 py-0.5 text-[10px] font-semibold uppercase
+                            {% if chk.passed %}bg-emerald-500/15 text-emerald-300
+                            {% elif chk.severity == 'blocker' %}bg-rose-500/20 text-rose-300
+                            {% else %}bg-amber-500/20 text-amber-300{% endif %}">
+                            {{ "pass" if chk.passed else chk.severity }}
+                          </span>
+                        </div>
+                        <p class="mt-1 text-[11px] text-slate-400">{{ chk.detail }}</p>
+                        {% if chk.fix %}
+                          <p class="mt-1 text-[11px] text-emerald-300">Fix: {{ chk.fix }}</p>
+                        {% endif %}
+                      </li>
+                    {% endfor %}
+                  </ul>
+                </details>
+              </div>
+            {% endif %}
+          {% endfor %}
+        </div>
+      </div>
+    {% endif %}
   {% endif %}
 
   {% if scan.ingestion_result %}
@@ -223,10 +315,14 @@
             </span>
           </div>
 
-          <dl class="mt-4 grid gap-3 text-xs sm:grid-cols-3">
+          <dl class="mt-4 grid gap-3 text-xs sm:grid-cols-4">
             <div class="rounded-lg border border-slate-800/80 bg-slate-900/60 p-3">
               <dt class="text-slate-400">HTTP Status</dt>
               <dd class="mt-1 font-medium text-slate-100">{{ ing.status_code }} ({{ ing.redirect_count }} redirects)</dd>
+            </div>
+            <div class="rounded-lg border border-slate-800/80 bg-slate-900/60 p-3">
+              <dt class="text-slate-400">Response Latency</dt>
+              <dd class="mt-1 font-medium text-slate-100">{{ ing.response_time_ms if ing.response_time_ms is defined else "N/A" }} ms</dd>
             </div>
             <div class="rounded-lg border border-slate-800/80 bg-slate-900/60 p-3">
               <dt class="text-slate-400">TLS / HTTPS</dt>
@@ -241,10 +337,46 @@
               </dd>
             </div>
             <div class="rounded-lg border border-slate-800/80 bg-slate-900/60 p-3">
-              <dt class="text-slate-400">CORS Allow-Origin</dt>
-              <dd class="mt-1 font-mono text-slate-100">{{ ing.cors.allow_origin or "Not set" }}</dd>
+              <dt class="text-slate-400">404 Handling</dt>
+              <dd class="mt-1 font-medium text-slate-100">
+                {% if ing.error_probe %}
+                  {% if ing.error_probe.is_soft_404 %}
+                    Soft-404 (200 HTML)
+                  {% else %}
+                    HTTP {{ ing.error_probe.status_code or "ERR" }}
+                  {% endif %}
+                {% else %}
+                  Not checked
+                {% endif %}
+              </dd>
             </div>
           </dl>
+
+          {% if ing.html_audit %}
+            <div class="mt-5">
+              <p class="text-xs font-medium text-slate-300">Accessibility &amp; Usability Snapshot</p>
+              <div class="mt-2 grid gap-2 text-xs sm:grid-cols-3">
+                <div class="rounded-lg border border-slate-800 bg-slate-900/50 px-3 py-2 text-slate-300">
+                  &lt;html lang&gt;: <strong class="text-white">{{ ing.html_audit.html_lang or "Missing" }}</strong>
+                </div>
+                <div class="rounded-lg border border-slate-800 bg-slate-900/50 px-3 py-2 text-slate-300">
+                  Viewport meta: <strong class="text-white">{{ "Present" if ing.html_audit.has_viewport else "Missing" }}</strong>
+                </div>
+                <div class="rounded-lg border border-slate-800 bg-slate-900/50 px-3 py-2 text-slate-300">
+                  Imgs w/o alt: <strong class="text-white">{{ ing.html_audit.images_missing_alt }}/{{ ing.html_audit.images_total }}</strong>
+                </div>
+                <div class="rounded-lg border border-slate-800 bg-slate-900/50 px-3 py-2 text-slate-300">
+                  Unlabeled inputs: <strong class="text-white">{{ ing.html_audit.inputs_missing_label }}/{{ ing.html_audit.inputs_total }}</strong>
+                </div>
+                <div class="rounded-lg border border-slate-800 bg-slate-900/50 px-3 py-2 text-slate-300">
+                  Empty btns/links: <strong class="text-white">{{ ing.html_audit.empty_buttons + ing.html_audit.empty_links }}</strong>
+                </div>
+                <div class="rounded-lg border border-slate-800 bg-slate-900/50 px-3 py-2 text-slate-300">
+                  Broken assets: <strong class="text-white">{{ (ing.broken_resources or [])|length }}</strong>
+                </div>
+              </div>
+            </div>
+          {% endif %}
 
           <div class="mt-5">
             <p class="text-xs font-medium text-slate-300">Security Headers</p>
@@ -339,9 +471,25 @@
       </div>
 
       {% if scan.findings %}
+        <div class="mt-3 flex flex-wrap items-center justify-between gap-2 text-xs print:hidden" id="finding-filters">
+          <div class="flex flex-wrap gap-2">
+            <button type="button" onclick="filterFindings('all', this)" class="filter-btn rounded-md border border-emerald-500/40 bg-emerald-500/15 px-2.5 py-1 text-emerald-200">All ({{ scan.findings | length }})</button>
+            <button type="button" onclick="filterFindings('security', this)" class="filter-btn rounded-md border border-slate-700 bg-slate-900 px-2.5 py-1 text-slate-300">Security</button>
+            <button type="button" onclick="filterFindings('accessibility', this)" class="filter-btn rounded-md border border-slate-700 bg-slate-900 px-2.5 py-1 text-slate-300">Accessibility</button>
+            <button type="button" onclick="filterFindings('usability', this)" class="filter-btn rounded-md border border-slate-700 bg-slate-900 px-2.5 py-1 text-slate-300">Usability / UX</button>
+            <button type="button" onclick="filterFindings('reliability', this)" class="filter-btn rounded-md border border-slate-700 bg-slate-900 px-2.5 py-1 text-slate-300">Reliability</button>
+            <button type="button" onclick="filterFindings('performance', this)" class="filter-btn rounded-md border border-slate-700 bg-slate-900 px-2.5 py-1 text-slate-300">Performance</button>
+          </div>
+          <div class="flex gap-2">
+            <button type="button" onclick="toggleAllFindings(true)" class="rounded-md border border-slate-700 bg-slate-900 px-2.5 py-1 text-slate-300 hover:bg-slate-800">Expand All</button>
+            <button type="button" onclick="toggleAllFindings(false)" class="rounded-md border border-slate-700 bg-slate-900 px-2.5 py-1 text-slate-300 hover:bg-slate-800">Collapse All</button>
+          </div>
+        </div>
+
         <div class="mt-4 space-y-3">
           {% for f in scan.findings | sort(attribute="file") %}
-            <details class="rounded-lg border border-slate-800 bg-slate-900/60 p-3.5" {% if f.severity in ["critical", "high"] %}open{% endif %}>
+            {% set pillar = 'security' if f.category in ['secrets', 'sast', 'dependency_cve', 'web_config'] else f.category %}
+            <details data-pillar="{{ pillar }}" class="finding-card rounded-lg border border-slate-800 bg-slate-900/60 p-3.5" {% if f.severity in ["critical", "high", "medium"] or (scan.findings | length) <= 15 %}open{% endif %}>
               <summary class="flex cursor-pointer flex-wrap items-center justify-between gap-2 text-xs">
                 <div class="flex min-w-0 items-center gap-2.5">
                   <span class="rounded px-2 py-0.5 font-semibold uppercase
@@ -357,6 +505,11 @@
                   <span class="hidden rounded bg-slate-800 px-2 py-0.5 text-slate-400 sm:inline">
                     {{ f.rule_id }}
                   </span>
+                  {% if f.ai_solution %}
+                    <span class="rounded bg-emerald-500/15 px-2 py-0.5 text-[11px] font-medium text-emerald-300">
+                      AI Solution
+                    </span>
+                  {% endif %}
                 </div>
                 <span class="text-slate-400">{{ f.owasp_category }} &middot; {{ f.tool }}</span>
               </summary>
@@ -445,6 +598,24 @@
 </div>
 
 <script>
+  function toggleAllFindings(expand) {
+    document.querySelectorAll(".finding-card").forEach((el) => {
+      el.open = expand;
+    });
+  }
+
+  function filterFindings(pillar, activeBtn) {
+    document.querySelectorAll(".finding-card").forEach((el) => {
+      el.style.display = (pillar === "all" || el.dataset.pillar === pillar) ? "" : "none";
+    });
+    document.querySelectorAll(".filter-btn").forEach((btn) => {
+      btn.className = "filter-btn rounded-md border border-slate-700 bg-slate-900 px-2.5 py-1 text-slate-300";
+    });
+    if (activeBtn) {
+      activeBtn.className = "filter-btn rounded-md border border-emerald-500/40 bg-emerald-500/15 px-2.5 py-1 text-emerald-200";
+    }
+  }
+
   function copyDiff(btn) {
     const pre = btn.parentElement.nextElementSibling;
     if (!pre) return;

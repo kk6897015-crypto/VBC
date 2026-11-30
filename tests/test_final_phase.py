@@ -58,7 +58,8 @@ def test_weighted_scoring_caps_cvss_scaling_and_false_positive_exclusion():
     findings = [
         _make_finding(rule_id="r1", severity="critical"),  # -25
         _make_finding(rule_id="r2", severity="critical"),  # -25
-        _make_finding(rule_id="r3", severity="critical"),  # capped at 60 total for critical
+        _make_finding(rule_id="r3", severity="critical"),  # -25 (total 75 = critical cap)
+        _make_finding(rule_id="r4", severity="critical"),  # capped at 75
         _make_finding(
             rule_id="cve.1",
             severity="critical",
@@ -74,11 +75,12 @@ def test_weighted_scoring_caps_cvss_scaling_and_false_positive_exclusion():
     ]
 
     summary = compute_score_and_owasp_breakdown(findings)
-    assert summary.deductions["critical"] == 60
+    assert summary.deductions["critical"] == 75
     assert summary.deductions["dependency_cve"] == 15
     assert summary.deductions["high"] == 0
-    assert summary.score == 25
+    assert summary.score == 10
     assert summary.grade == "F"
+    assert summary.pillar_scores["security"] == 0
     assert len(summary.owasp_breakdown) == 2
 
 

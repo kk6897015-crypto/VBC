@@ -11,6 +11,7 @@ from app.models import Finding
 from app.scanners.base import NormalizedFinding
 from app.scanners.dependencies import scan_dependencies
 from app.scanners.passive_findings import extract_passive_findings
+from app.scanners.quality_a11y import scan_quality_and_a11y
 from app.scanners.sast import scan_sast
 from app.scanners.secrets import scan_secrets
 
@@ -31,11 +32,12 @@ def _deduplicate_and_sort(findings: list[NormalizedFinding]) -> list[NormalizedF
 
 
 def analyze_repository(repo_dir: Path) -> list[NormalizedFinding]:
-    """Run secrets, SAST, and dependency CVE scanners on an isolated repo directory."""
+    """Run secrets, SAST, dependency CVE, and quality/a11y scanners on a repo directory."""
     raw: list[NormalizedFinding] = []
     raw.extend(scan_secrets(repo_dir))
     raw.extend(scan_sast(repo_dir))
     raw.extend(scan_dependencies(repo_dir))
+    raw.extend(scan_quality_and_a11y(repo_dir))
     return _deduplicate_and_sort(raw)
 
 

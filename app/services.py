@@ -8,6 +8,7 @@ from app.ai.reviewer import build_executive_summary, generate_solutions_for_scan
 from app.config import Settings
 from app.models import Finding, OwnershipConsentLog, Scan, ScanReport
 from app.queue import JobQueue
+from app.readiness import evaluate_distribution_readiness
 from app.schemas import classify_and_validate_target
 from app.scoring import compute_score_and_owasp_breakdown
 
@@ -80,6 +81,7 @@ def finalize_scan_scoring_and_ai(
     db.refresh(scan)
 
     summary_obj = compute_score_and_owasp_breakdown(scan.findings)
+    readiness = evaluate_distribution_readiness(scan)
     exec_summary = build_executive_summary(
         scan, summary_obj.score, summary_obj.grade, summary_obj.risk_level
     )
@@ -92,6 +94,8 @@ def finalize_scan_scoring_and_ai(
             risk_level=summary_obj.risk_level,
             deductions_json=summary_obj.deductions,
             owasp_breakdown_json=summary_obj.owasp_breakdown,
+            pillar_scores_json=summary_obj.pillar_scores,
+            readiness_json=readiness,
             ai_executive_summary=exec_summary,
         )
         db.add(report)
@@ -102,6 +106,8 @@ def finalize_scan_scoring_and_ai(
         report.risk_level = summary_obj.risk_level
         report.deductions_json = summary_obj.deductions
         report.owasp_breakdown_json = summary_obj.owasp_breakdown
+        report.pillar_scores_json = summary_obj.pillar_scores
+        report.readiness_json = readiness
         report.ai_executive_summary = exec_summary
 
     scan.score = summary_obj.score
