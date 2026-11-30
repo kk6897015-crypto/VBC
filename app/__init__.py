@@ -1,0 +1,1 @@
+"""VibeAudit application package."""
