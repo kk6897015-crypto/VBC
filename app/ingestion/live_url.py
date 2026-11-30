@@ -9,6 +9,7 @@ import time
 from typing import Any, Callable
 from urllib.parse import urlparse
 
+import certifi
 import httpx
 
 from app.config import Settings
@@ -89,7 +90,7 @@ def inspect_tls_certificate(target_url: str, timeout: float = 5.0) -> dict[str, 
         return {"https": True, "error": "Missing hostname for TLS inspection."}
 
     port = parsed.port or 443
-    context = ssl.create_default_context()
+    context = ssl.create_default_context(cafile=certifi.where())
 
     try:
         with socket.create_connection((hostname, port), timeout=timeout) as sock:

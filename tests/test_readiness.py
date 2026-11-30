@@ -52,6 +52,8 @@ def test_live_url_pwa_ready_for_web_and_play_store_twa_but_not_app_store():
                 200,
                 json=[{"relation": ["delegate_permission/common.handle_all_urls"]}],
             )
+        if path == "/privacy":
+            return httpx.Response(200, text="<html><body>Privacy Policy</body></html>")
         return httpx.Response(404, text="Not found")
 
     settings = Settings(allow_private_targets=True)

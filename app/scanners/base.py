@@ -43,6 +43,13 @@ TEXT_EXTENSIONS = {
     ".go",
     ".java",
     ".php",
+    ".gradle",
+    ".kts",
+    ".xml",
+    ".plist",
+    ".properties",
+    ".swift",
+    ".kt",
 }
 
 MAX_SCAN_FILE_BYTES = 512 * 1024  # 512 KB cap per source file

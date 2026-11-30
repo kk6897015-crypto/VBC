@@ -132,8 +132,8 @@ def generate_solutions_for_scan(
                 "You are a senior application security engineer helping developers fix vulnerabilities in "
                 "AI-generated ('vibe-coded') apps using lessons from real-world public repositories.\n"
                 "Return ONLY valid JSON with keys: verdict ('confirmed'|'needs_review'|'likely_false_positive'), "
-                "plain_explanation (1-2 concise sentences), unique_solution (actionable fix tailored to this exact code), "
-                "and patch_diff (minimal unified diff string or null).\n\n"
+                "plain_explanation (1-2 concise sentences in plain English), unique_solution (2-3 clear plain-text steps without markdown code blocks), "
+                "and patch_diff (minimal unified diff or config snippet string, or null).\n\n"
                 f"Target type: {scan.target_type}\n"
                 f"Stack hint: {stack_hint}\n"
                 f"Rule: {finding.rule_id} ({finding.severity}, {finding.owasp_category})\n"
@@ -155,11 +155,33 @@ def generate_solutions_for_scan(
                 verdict = str(parsed.get("verdict") or "confirmed")
                 if verdict not in {"confirmed", "needs_review", "likely_false_positive"}:
                     verdict = "confirmed"
+
+                raw_expl = parsed["plain_explanation"]
+                plain_expl = (
+                    " ".join(str(x).strip() for x in raw_expl if str(x).strip())
+                    if isinstance(raw_expl, list)
+                    else str(raw_expl).strip()
+                )
+
+                raw_sol = parsed["unique_solution"]
+                unique_sol = (
+                    "\n".join(str(x).strip() for x in raw_sol if str(x).strip())
+                    if isinstance(raw_sol, list)
+                    else str(raw_sol).strip()
+                )
+
+                raw_diff = parsed.get("patch_diff")
+                patch_diff = (
+                    "\n".join(str(x) for x in raw_diff)
+                    if isinstance(raw_diff, list)
+                    else (str(raw_diff) if raw_diff else None)
+                )
+
                 ai_payload = {
                     "verdict": verdict,
-                    "plain_explanation": str(parsed["plain_explanation"]),
-                    "unique_solution": str(parsed["unique_solution"]),
-                    "patch_diff": str(parsed["patch_diff"]) if parsed.get("patch_diff") else None,
+                    "plain_explanation": plain_expl,
+                    "unique_solution": unique_sol,
+                    "patch_diff": patch_diff,
                 }
                 source = "openai_compatible_llm"
                 model_name = settings.llm_model

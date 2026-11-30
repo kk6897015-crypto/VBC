@@ -1,28 +1,46 @@
 <!DOCTYPE html>
-<html lang="en" class="dark">
+<html lang="en">
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>{% block title %}{{ app_name }}{% endblock %}</title>
+  <link
+    rel="icon"
+    type="image/svg+xml"
+    href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='14' fill='%233b2618'/%3E%3Cpath d='M18 20l14 26 14-26' fill='none' stroke='%23f5eadb' stroke-width='6' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E"
+  />
   <script src="https://cdn.tailwindcss.com"></script>
+  <style>
+    @media print {
+      body { background: #ffffff !important; color: #2c1e16 !important; }
+    }
+  </style>
   {% block head_extra %}{% endblock %}
 </head>
-<body class="min-h-screen bg-slate-950 text-slate-100 antialiased">
-  <header class="border-b border-slate-800 bg-slate-900/70 backdrop-blur print:hidden">
-    <div class="mx-auto flex max-w-4xl items-center justify-between px-6 py-4">
-      <a href="/" class="flex items-center gap-2.5 text-lg font-semibold tracking-tight text-white">
-        <span class="inline-flex h-8 w-8 items-center justify-center rounded-lg bg-emerald-500/15 text-emerald-400 ring-1 ring-emerald-500/30">
+<body class="min-h-screen bg-[#FAF6EF] text-[#2C1E16] antialiased selection:bg-[#6F4E37]/20 selection:text-[#2C1E16]">
+  <header class="sticky top-0 z-30 border-b border-[#E5DACB] bg-[#FFFDF9]/95 backdrop-blur print:hidden">
+    <div class="mx-auto flex max-w-6xl items-center justify-between px-6 py-4 sm:px-8">
+      <a href="/" class="flex items-center gap-3 text-lg font-bold tracking-tight text-[#2C1E16]">
+        <span class="inline-flex h-9 w-9 items-center justify-center rounded-xl bg-[#5C3D28] text-sm font-extrabold text-[#FAF6EF] shadow-sm">
           VA
         </span>
         <span>{{ app_name }}</span>
       </a>
-      <span class="rounded-full border border-slate-700 bg-slate-800 px-3 py-1 text-xs font-medium text-slate-300">
-        Scored AI Security Auditor
-      </span>
+      <div class="flex items-center gap-3">
+        <a
+          href="/"
+          class="hidden rounded-lg px-3 py-1.5 text-sm font-semibold text-[#5C3D28] transition hover:bg-[#F3ECE1] sm:inline-block"
+        >
+          New Audit
+        </a>
+        <span class="rounded-full border border-[#DFD3C3] bg-[#F5EFE6] px-3.5 py-1 text-xs font-semibold text-[#5C3D28]">
+          A-to-Z Security &amp; Store Readiness
+        </span>
+      </div>
     </div>
   </header>
 
-  <main class="mx-auto max-w-4xl px-6 py-10">
+  <main class="mx-auto max-w-6xl px-6 py-8 sm:px-8 sm:py-10">
     {% block content %}{% endblock %}
   </main>
 </body>
